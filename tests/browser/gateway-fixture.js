@@ -3,19 +3,23 @@
 // Loopback fixture that mimics the tailnet gateway shape for Playwright: it
 // serves the exported static bundle and answers the same-origin /api surface,
 // requiring a Tailscale-User-Login header (as `tailscale serve` injects in
-// production). It describes no BotSitter operation: /api/botsitter echoes what
-// arrived and serves one short event stream.
+// production). Behind that gate it dispatches to the synthetic BotSitter
+// contract fixture (fixtures/botsitter-fixture.js), which implements the
+// topic, folder, task, message and question operations from botsitter
+// docs/contract.md. It invents no operation.
 //
 // Static files are served without the login header so the app shell can show
 // the gateway's 403 answer; /api requests enforce the allowlist.
 //
 // Control endpoints (test-only, same origin):
-//   POST /__fixture/reset      reset the request log
+//   POST /__fixture/reset      reset the request log and the fixture data
 //   GET  /__fixture/requests   recorded /api requests (no credential values)
+//   GET  /__fixture/state      synthetic fixture snapshot for assertions
 
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createBotsitterFixture } = require('../../fixtures/botsitter-fixture.js');
 
 const PORT = Number(process.env.PORT || 8090);
 const DIST_DIR = path.resolve(process.env.DIST_DIR || 'dist');
@@ -45,6 +49,7 @@ const CONTENT_TYPES = new Map([
 ]);
 
 let requests = [];
+const fixture = createBotsitterFixture();
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -54,15 +59,6 @@ function sendJson(res, status, payload) {
     'cache-control': 'no-store',
   });
   res.end(body);
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
 }
 
 function loginFor(req) {
@@ -114,6 +110,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/__fixture/reset' && req.method === 'POST') {
     requests = [];
+    fixture.store.reset(true);
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -121,17 +118,19 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { requests });
     return;
   }
+  if (url.pathname === '/__fixture/state' && req.method === 'GET') {
+    sendJson(res, 200, fixture.store.snapshot());
+    return;
+  }
 
   if (url.pathname === PREFIX || url.pathname.startsWith(`${PREFIX}/`)) {
     const login = loginFor(req);
-    const record = {
+    requests.push({
       method: req.method,
       path: url.pathname,
       login: login || null,
       hasAuthorization: Boolean(req.headers.authorization),
-    };
-    requests.push(record);
-    await readBody(req);
+    });
 
     if (login !== ALLOWED_LOGIN) {
       sendJson(res, 403, { error: 'forbidden' });
@@ -139,34 +138,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     const servicePath = url.pathname.slice(PREFIX.length) || '/';
-    if (servicePath === '/events') {
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-store',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      });
-      if (typeof res.flushHeaders === 'function') res.flushHeaders();
-      let tick = 0;
-      const timer = setInterval(() => {
-        tick += 1;
-        res.write(`event: tick\ndata: ${JSON.stringify({ tick })}\n\n`);
-        if (tick >= 3) {
-          clearInterval(timer);
-          res.end();
-        }
-      }, 60);
-      req.on('close', () => clearInterval(timer));
-      return;
-    }
-
-    sendJson(res, 200, {
-      ok: true,
-      method: req.method,
-      path: servicePath,
-      login,
-      keyPresent: true,
-    });
+    const upstreamUrl = new URL(`http://fixture.invalid${servicePath}${url.search}`);
+    await fixture.store.handle(req, res, upstreamUrl);
     return;
   }
 

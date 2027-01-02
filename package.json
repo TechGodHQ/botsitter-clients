@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:browser": "playwright test",
-    "test:gateway": "node --test gateway/test/gateway.test.js",
+    "test:gateway": "node --test gateway/test/botsitter-fixture.test.js gateway/test/gateway.test.js",
     "ci": "expo install --check && npm run typecheck && npm test -- --ci --runInBand && npm run build:web && npm run test:browser",
     "lint": "expo lint"
   },

@@ -6,16 +6,24 @@ The client owns nothing. It shows what the services hold, reads links live and n
 
 ## What this is
 
-This repository is the skeleton, not the BotSitter product surface yet:
+This repository is the BotSitter client surface as it exists today:
 
 - Expo 58 / expo-router 58 / react-native-web static export
-- One placeholder screen that asks whether the gateway and the service behind it answer
+- A sidebar screen with Everything, folders with their topics, unfiled topics and the archive; create, rename, move, archive and restore topics; create, rename, reorder and delete folders
+- Wide screens keep the sidebar beside the selected topic; at phone width the sidebar is the first screen and Back returns to it; the selected topic survives a reload on web through the URL
 - A gateway that serves the export and proxies `/api/botsitter/*` with the key held server-side
 - The native gateway-address screen
+- A synthetic loopback contract fixture for topics, folders, tasks, messages and questions, built from [botsitter/docs/contract.md](https://github.com/TechGodHQ/botsitter/blob/main/docs/contract.md)
 - jest and Playwright harnesses against loopback fixtures
 - GitHub Actions CI, Creed context and the MIT license
 
-There is no BotSitter operation in this tree. Topics, tasks, messages and questions arrive with BOTSITTERC-2 from the backend contract. The stand-in upstream used by the tests only echoes the request it received and streams three ticks.
+Tasks, messages and questions arrive in the client with later BotSitter slices (BOTSITTERC-3 onwards); this slice builds their server-side fixture and seeds it for those tests.
+
+## Backend contract and the temporary adapter
+
+The backend at `botsitter@9ab7c538` fixes the topic, folder, task, message and question shapes in `docs/contract.md`, but its generated TypeScript client (`generated/ts-client/index.ts`) currently exposes only `botsitter_info` because `api/operations.yaml` declares only that operation. There is no generated topic client to import yet.
+
+`src/lib/botsitter-contract.ts` is therefore a temporary adapter: it mirrors only the folder and topic operations in contract §3.1 and §3.2, invents no operation, and never carries a service key (it calls the gateway). Replace it with the generated client when the backend adds those operations (BOTSITTER-3). The fixture data follows the contract, stays synthetic, and lives in test-only code.
 
 ## Prerequisites
 
@@ -109,7 +117,7 @@ Rationale: `.local` and `.internal` are not proof of a real tailnet. Only actual
 
 ## Fixture boundary
 
-`tests/browser/gateway-fixture.js` and `gateway/scripts/stub-botsitter.js` are loopback stand-ins. They echo a path, the checked login and whether a key header was present, and serve one short event stream. They describe no BotSitter operation; the real contract arrives with the backend. No production endpoint, inbox, message or personal data is touched.
+`fixtures/botsitter-fixture.js` is a loopback, in-memory BotSitter contract fixture: folder, topic, task, message and question operations from `botsitter/docs/contract.md`, with synthetic seed data, idempotency keys and the contract's error shapes. `tests/browser/gateway-fixture.js` puts the gateway's checked-login shape in front of it for Playwright. `gateway/scripts/stub-botsitter.js` remains the minimal echo upstream used only by the gateway proxy tests. No production endpoint, inbox, message, credential or personal data is touched.
 
 ## Audit blockers and acceptance boundary
 
