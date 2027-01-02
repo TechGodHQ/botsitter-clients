@@ -9,3 +9,5 @@ targets:
 config:
   - name: project
     path: config/project.md
+  - name: development
+    path: config/development.md

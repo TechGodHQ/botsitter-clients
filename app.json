@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "BotSitter Clients",
+    "slug": "botsitter-clients",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "botsitter-clients",
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "android": {
+      "package": "org.codefold.botsitter"
+    },
+    "extra": {
+      "gatewayUrl": ""
+    }
+  }
+}
